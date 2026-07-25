@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflow Mapper</title>
+<style>
+  :root{
+    --bg:#0b0f16; --panel:#121826; --panel2:#161e2e; --border:#243043;
+    --text:#e6edf7; --dim:#93a1b8; --accent:#5b9dff; --accent2:#3f7fe0;
+    --danger:#ff6868; --ok:#4ade80; --warn:#f6c343;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--bg); color:var(--text);
+    font:14px/1.4 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  header{
+    display:flex; align-items:center; gap:8px;
+    padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--border);
+    flex:0 0 auto; z-index:5;
+  }
+  .brand{font-weight:700; letter-spacing:.2px; margin-right:12px; white-space:nowrap;}
+  .brand small{color:var(--dim); font-weight:400; margin-left:6px;}
+  .toolbar{display:flex; gap:6px; align-items:center; flex:1; flex-wrap:wrap;}
+  .spacer{flex:1;}
+  button{
+    background:var(--panel2); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer;
+  }
+  button:hover{border-color:var(--accent);}
+  button:disabled{opacity:.4; cursor:not-allowed;}
+  button.primary{background:var(--accent2); border-color:var(--accent2); color:#fff;}
+  button.icon{padding:6px 9px;}
+  .menuWrap{position:relative;}
+  .menu{
+    position:absolute; right:0; top:calc(100% + 6px); background:var(--panel2);
+    border:1px solid var(--border); border-radius:8px; padding:4px; min-width:190px;
+    display:flex; flex-direction:column; gap:2px; box-shadow:0 10px 30px rgba(0,0,0,.4);
+  }
+  .menu.hidden{display:none;}
+  .menu button{
+    background:transparent; border:none; text-align:left; border-radius:6px;
+    padding:8px 10px;
+  }
+  .menu button:hover{background:#1e2a40;}
+  .menu hr{border:none; border-top:1px solid var(--border); margin:4px 2px;}
+  main{flex:1; display:flex; min-height:0;}
+  #canvasWrap{flex:1; overflow:auto; position:relative; background:var(--bg);}
+  svg#canvas{display:block; background:
+    linear-gradient(var(--bg),var(--bg));
+  }
+  .grid-dot{fill:#1c2635;}
+  .node rect, .node polygon{stroke-width:1.5; cursor:grab;}
+  .node.step rect{fill:#16223a; stroke:#2c4066;}
+  .node.start rect, .node.end rect{fill:#14261e; stroke:#2c6647;}
+  .node.decision polygon{fill:#2a2314; stroke:#6b5420;}
+  .node.selected rect, .node.selected polygon{stroke:var(--accent); stroke-width:2.5;}
+  .node text{fill:var(--text); pointer-events:none; user-select:none;}
+  .node .sub{fill:var(--dim); font-size:11px;}
+  .port{fill:#0b0f16; stroke:var(--dim); stroke-width:1.5; cursor:crosshair;}
+  .port:hover{fill:var(--accent); stroke:var(--accent);}
+  .edge-path{fill:none; stroke:#4c5f7c; stroke-width:2;}
+  .edge-path.selected{stroke:var(--accent); stroke-width:3;}
+  .edge-hit{fill:none; stroke:transparent; stroke-width:14; cursor:pointer;}
+  .edge-label{fill:var(--dim); font-size:11px;}
+  .edge-label-bg{fill:var(--bg);}
+  .link-preview{fill:none; stroke:var(--accent); stroke-width:2; stroke-dasharray:5 4;}
+  #inspector{
+    width:280px; flex:0 0 auto; background:var(--panel); border-left:1px solid var(--border);
+    padding:14px; overflow:auto;
+  }
+  #inspector h3{margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--dim);}
+  #inspector label{display:block; font-size:12px; color:var(--dim); margin:10px 0 4px;}
+  #inspector input[type=text], #inspector input[type=number], #inspector select, #inspector textarea{
+    width:100%; background:var(--panel2); border:1px solid var(--border); color:var(--text);
+    border-radius:6px; padding:7px 8px; font:inherit;
+  }
+  #inspector textarea{resize:vertical; min-height:60px;}
+  .hint{color:var(--dim); font-size:12.5px;}
+  .row{display:flex; gap:8px;}
+  .row > *{flex:1;}
+  .danger-btn{border-color:var(--danger); color:var(--danger); margin-top:14px; width:100%;}
+  .danger-btn:hover{background:#2a1414;}
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center;
+    justify-content:center; z-index:20;
+  }
+  .modal-backdrop.hidden{display:none;}
+  .modal{
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    width:min(720px,92vw); max-height:82vh; display:flex; flex-direction:column; overflow:hidden;
+  }
+  .modal header{background:var(--panel2);}
+  .modal .body{padding:14px 16px; overflow:auto;}
+  .modal h2{margin:0; font-size:15px; flex:1;}
+  #docText{width:100%; min-height:50vh; background:var(--panel2); color:var(--text);
+    border:1px solid var(--border); border-radius:6px; padding:10px; font:12.5px/1.5 ui-monospace,Consolas,monospace;}
+  #analysisBody dl{display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0 0 16px;}
+  #analysisBody dt{color:var(--dim);}
+  #analysisBody dd{margin:0;}
+  .taglist{display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 16px;}
+  .tag{background:var(--panel2); border:1px solid var(--border); border-radius:999px; padding:2px 10px; font-size:12px;}
+  .tag.warn{border-color:var(--warn); color:var(--warn);}
+  .tag.bad{border-color:var(--danger); color:var(--danger);}
+  .path-step{display:inline-flex; align-items:center; gap:6px;}
+  .path-step:not(:last-child)::after{content:"→"; color:var(--dim); margin:0 2px;}
+  #dirtyDot{width:7px; height:7px; border-radius:50%; background:var(--warn); display:none; margin-left:6px;}
+  #dirtyDot.on{display:inline-block;}
+  #toast{
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--panel2);
+    border:1px solid var(--border); padding:8px 14px; border-radius:8px; font-size:13px;
+    opacity:0; pointer-events:none; transition:opacity .2s; z-index:30;
+  }
+  #toast.show{opacity:1;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">Workflow Mapper<span id="titleTag"><small id="docTitle">untitled workflow</small><span id="dirtyDot" title="unsaved changes"></span></span></div>
+  <div class="toolbar">
+    <button id="btnAddStep" title="Add a step">+ Step</button>
+    <button id="btnAddDecision" title="Add a decision">+ Decision</button>
+    <button id="btnUndo" class="icon" title="Undo">↶</button>
+    <button id="btnRedo" class="icon" title="Redo">↷</button>
+    <span class="spacer"></span>
+    <button id="btnAnalyse">Analyse</button>
+    <button id="btnDoc">Process doc</button>
+    <div class="menuWrap">
+      <button id="menuBtn">⋮</button>
+      <div id="menu" class="menu hidden">
+        <button data-action="new">New workflow</button>
+        <button data-action="open">Open…</button>
+        <hr>
+        <button data-action="save">Save workflow (.json)</button>
+        <button data-action="exportPng">Export PNG</button>
+        <hr>
+        <button data-action="doc">Process doc…</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="canvasWrap">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="gridPattern" width="24" height="24" patternUnits="userSpaceOnUse">
+          <circle class="grid-dot" cx="1.5" cy="1.5" r="1.5"></circle>
+        </pattern>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#4c5f7c"></path>
+        </marker>
+        <marker id="arrowSelected" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#5b9dff"></path>
+        </marker>
+      </defs>
+      <rect x="0" y="0" width="2200" height="1400" fill="url(#gridPattern)"></rect>
+      <g id="edgesLayer"></g>
+      <g id="nodesLayer"></g>
+      <g id="linkLayer"></g>
+    </svg>
+  </div>
+
+  <aside id="inspector"></aside>
+</main>
+
+<input type="file" id="fileIn" accept=".json,.workflow.json,application/json" hidden>
+
+<div id="analysisModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <header style="display:flex;align-items:center;padding:12px 16px;">
+      <h2>Workflow analysis</h2>
+      <button data-close="analysisModal" class="icon">✕</button>
+    </header>
+    <div class="body" id="analysisBody"></div>
+  </div>
+</div>
+
+<div id="docModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <header style="display:flex;align-items:center;padding:12px 16px;">
+      <h2>Process document</h2>
+      <button id="btnCopyDoc" class="icon" title="Copy to clipboard">⧉</button>
+      <button id="btnDownloadDoc" class="icon" title="Download .md">⭳</button>
+      <button data-close="docModal" class="icon">✕</button>
+    </header>
+    <div class="body"><textarea id="docText" readonly></textarea></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------------------------------------------------------------------
+ * Constants & state
+ * ------------------------------------------------------------------- */
+var NODE_W = 172, NODE_H = 60, CANVAS_W = 2200, CANVAS_H = 1400;
+
+var state = { nodes: [], edges: [], meta: { title: 'Untitled workflow' } };
+var selection = null;     // {type:'node'|'edge', id}
+var history = [];
+var future = [];
+var dirty = false;
+var drag = null;          // {id, dx, dy, moved}
+var link = null;          // {fromId, x, y}
+var nextId = 1;
+
+var svgEl = document.getElementById('canvas');
+var edgesLayer = document.getElementById('edgesLayer');
+var nodesLayer = document.getElementById('nodesLayer');
+var linkLayer = document.getElementById('linkLayer');
+var inspector = document.getElementById('inspector');
+var fileIn = document.getElementById('fileIn');
+var menuBtn = document.getElementById('menuBtn');
+var menu = document.getElementById('menu');
+var docTitleEl = document.getElementById('docTitle');
+var dirtyDot = document.getElementById('dirtyDot');
+
+svgEl.setAttribute('viewBox', '0 0 ' + CANVAS_W + ' ' + CANVAS_H);
+svgEl.setAttribute('width', CANVAS_W);
+svgEl.setAttribute('height', CANVAS_H);
+
+/* ---------------------------------------------------------------------
+ * History / dirty tracking
+ * ------------------------------------------------------------------- */
+// Snapshots go on the stack BEFORE a mutation is applied, so undo() can
+// pop the pre-mutation state straight back. Callers that mutate state
+// synchronously call pushHistory() first; callers whose edit spans
+// multiple events (drag, text input) capture their own "before" snapshot
+// and pass it to pushSnapshot() once the edit commits.
+function pushSnapshot(json){
+  history.push(json);
+  if (history.length > 200) history.shift();
+  future = [];
+  dirty = true;
+  updateTitle();
+  updateHistoryButtons();
+}
+
+function pushHistory(){
+  pushSnapshot(JSON.stringify(state));
+}
+
+function undo(){
+  if (!history.length) return;
+  future.push(JSON.stringify(state));
+  state = JSON.parse(history.pop());
+  selection = null;
+  dirty = true;
+  render();
+  updateHistoryButtons();
+}
+
+function redo(){
+  if (!future.length) return;
+  history.push(JSON.stringify(state));
+  state = JSON.parse(future.pop());
+  selection = null;
+  dirty = true;
+  render();
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons(){
+  document.getElementById('btnUndo').disabled = history.length === 0;
+  document.getElementById('btnRedo').disabled = future.length === 0;
+}
+
+function updateTitle(){
+  docTitleEl.textContent = (state.meta.title || 'Untitled workflow');
+  dirtyDot.classList.toggle('on', dirty);
+  document.title = (dirty ? '• ' : '') + (state.meta.title || 'Untitled workflow') + ' — Workflow Mapper';
+}
+
+/* ---------------------------------------------------------------------
+ * Example data - a 10-step order-fulfilment workflow with one branch
+ * and one merge, used to demonstrate analysis + doc generation.
+ * ------------------------------------------------------------------- */
+function exampleWorkflow(){
+  var n = function(id,label,type,x,y,owner,duration,notes){
+    return {id:id, label:label, type:type, x:x, y:y, owner:owner||'', duration:duration||0, notes:notes||''};
+  };
+  var nodes = [
+    n('n1','Receive order','start',40,60,'Sales',5,'Order lands in the queue from the storefront.'),
+    n('n2','Verify payment','step',280,60,'Finance',10,''),
+    n('n3','Check inventory','step',520,60,'Warehouse',5,''),
+    n('n4','In stock?','decision',760,60,'Warehouse',2,''),
+    n('n5','Pick items','step',1000,-40,'Warehouse',15,''),
+    n('n6','Backorder item','step',1000,180,'Warehouse',20,'Notify customer of the delay.'),
+    n('n7','Pack shipment','step',1240,60,'Warehouse',10,''),
+    n('n8','Generate label','step',1480,60,'Logistics',5,''),
+    n('n9','Dispatch to carrier','step',1720,60,'Logistics',5,''),
+    n('n10','Notify customer','end',1960,60,'Support',3,'')
+  ];
+  var edges = [
+    {id:'e1', from:'n1', to:'n2'},
+    {id:'e2', from:'n2', to:'n3'},
+    {id:'e3', from:'n3', to:'n4'},
+    {id:'e4', from:'n4', to:'n5', label:'Yes'},
+    {id:'e5', from:'n4', to:'n6', label:'No'},
+    {id:'e6', from:'n5', to:'n7'},
+    {id:'e7', from:'n6', to:'n7'},
+    {id:'e8', from:'n7', to:'n8'},
+    {id:'e9', from:'n8', to:'n9'},
+    {id:'e10', from:'n9', to:'n10'}
+  ];
+  nextId = 11;
+  return { nodes: nodes, edges: edges, meta: { title: 'Order fulfilment' } };
+}
+
+/* ---------------------------------------------------------------------
+ * Graph mutation helpers
+ * ------------------------------------------------------------------- */
+function genId(prefix){ return prefix + (nextId++); }
+function getNode(id){ return state.nodes.find(function(n){ return n.id === id; }); }
+function getEdge(id){ return state.edges.find(function(e){ return e.id === id; }); }
+function edgeExists(from,to){ return state.edges.some(function(e){ return e.from===from && e.to===to; }); }
+
+function addNode(type, x, y){
+  pushHistory();
+  var id = genId('n');
+  state.nodes.push({
+    id:id, label: type === 'decision' ? 'New decision' : 'New step', type: type || 'step',
+    x: x, y: y, owner:'', duration:0, notes:''
+  });
+  selection = { type:'node', id:id };
+  render();
+}
+
+function removeNode(id){
+  pushHistory();
+  state.nodes = state.nodes.filter(function(n){ return n.id !== id; });
+  state.edges = state.edges.filter(function(e){ return e.from !== id && e.to !== id; });
+  selection = null;
+  render();
+}
+
+function addEdge(from,to){
+  pushHistory();
+  state.edges.push({ id: genId('e'), from: from, to: to, label:'' });
+  render();
+}
+
+function removeEdge(id){
+  pushHistory();
+  state.edges = state.edges.filter(function(e){ return e.id !== id; });
+  selection = null;
+  render();
+}
+
+function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
+
+/* ---------------------------------------------------------------------
+ * Coordinate helpers
+ * ------------------------------------------------------------------- */
+function svgPoint(clientX, clientY){
+  var pt = svgEl.createSVGPoint();
+  pt.x = clientX; pt.y = clientY;
+  var ctm = svgEl.getScreenCTM();
+  if (!ctm) return { x: clientX, y: clientY };
+  var p = pt.matrixTransform(ctm.inverse());
+  return { x: p.x, y: p.y };
+}
+
+function portPos(n, side){
+  return side === 'out'
+    ? { x: n.x + NODE_W, y: n.y + NODE_H/2 }
+    : { x: n.x, y: n.y + NODE_H/2 };
+}
+
+/* ---------------------------------------------------------------------
+ * Rendering
+ * ------------------------------------------------------------------- */
+var NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs){
+  var e = document.createElementNS(NS, tag);
+  for (var k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+function render(){
+  renderGraph();
+  renderInspector();
+  updateTitle();
+  updateHistoryButtons();
+}
+
+function renderGraph(){
+  edgesLayer.textContent = '';
+  nodesLayer.textContent = '';
+  linkLayer.textContent = '';
+
+  state.edges.forEach(function(e){ edgesLayer.appendChild(buildEdgeEl(e)); });
+  state.nodes.forEach(function(n){ nodesLayer.appendChild(buildNodeEl(n)); });
+
+  if (link){
+    var from = getNode(link.fromId);
+    if (from){
+      var p0 = portPos(from,'out');
+      var path = el('path', {
+        d: 'M' + p0.x + ',' + p0.y + ' L' + link.x + ',' + link.y,
+        class: 'link-preview'
+      });
+      linkLayer.appendChild(path);
+    }
+  }
+}
+
+function edgePath(a,b){
+  var p0 = portPos(a,'out'), p1 = portPos(b,'in');
+  var dx = Math.max(40, Math.abs(p1.x - p0.x) / 2);
+  return 'M' + p0.x + ',' + p0.y +
+    ' C' + (p0.x+dx) + ',' + p0.y + ' ' + (p1.x-dx) + ',' + p1.y + ' ' + p1.x + ',' + p1.y;
+}
+
+function buildEdgeEl(e){
+  var g = el('g', { class:'edge', 'data-id': e.id });
+  var a = getNode(e.from), b = getNode(e.to);
+  if (!a || !b) return g;
+  var d = edgePath(a,b);
+  var selected = selection && selection.type==='edge' && selection.id===e.id;
+
+  var hit = el('path', { d:d, class:'edge-hit' });
+  hit.addEventListener('pointerdown', function(ev){ ev.stopPropagation(); selectEdge(e.id); });
+  g.appendChild(hit);
+
+  var visible = el('path', {
+    d:d, class:'edge-path' + (selected ? ' selected' : ''),
+    'marker-end': selected ? 'url(#arrowSelected)' : 'url(#arrow)'
+  });
+  g.appendChild(visible);
+
+  if (e.label){
+    var mid = { x:(portPos(a,'out').x+portPos(b,'in').x)/2, y:(portPos(a,'out').y+portPos(b,'in').y)/2 };
+    var bg = el('rect', { x:mid.x-18, y:mid.y-9, width:36, height:16, class:'edge-label-bg', rx:3 });
+    var t = el('text', { x:mid.x, y:mid.y+3, class:'edge-label', 'text-anchor':'middle' });
+    t.textContent = e.label;
+    g.appendChild(bg);
+    g.appendChild(t);
+  }
+  return g;
+}
+
+function buildNodeEl(n){
+  var selected = selection && selection.type==='node' && selection.id===n.id;
+  var g = el('g', { class:'node ' + n.type + (selected?' selected':''), 'data-id': n.id, transform:'translate(0,0)' });
+
+  if (n.type === 'decision'){
+    var cx = n.x+NODE_W/2, cy = n.y+NODE_H/2;
+    var pts = [cx+','+n.y, (n.x+NODE_W)+','+cy, cx+','+(n.y+NODE_H), n.x+','+cy].join(' ');
+    g.appendChild(el('polygon', { points: pts }));
+  } else {
+    g.appendChild(el('rect', { x:n.x, y:n.y, width:NODE_W, height:NODE_H, rx:10 }));
+  }
+
+  var label = el('text', { x:n.x+NODE_W/2, y:n.y+NODE_H/2 - (n.owner||n.duration ? 4 : -4), 'text-anchor':'middle', 'font-weight':600 });
+  label.textContent = n.label;
+  g.appendChild(label);
+
+  if (n.owner || n.duration){
+    var sub = el('text', { x:n.x+NODE_W/2, y:n.y+NODE_H/2+14, 'text-anchor':'middle', class:'sub' });
+    sub.textContent = [n.owner, n.duration ? (n.duration+'m') : ''].filter(Boolean).join(' · ');
+    g.appendChild(sub);
+  }
+
+  g.addEventListener('pointerdown', function(ev){ onNodePointerDown(ev, n); });
+
+  var outPort = el('circle', Object.assign({r:6, class:'port'}, portPosAttrs(n,'out')));
+  outPort.addEventListener('pointerdown', function(ev){ onPortPointerDown(ev, n); });
+  g.appendChild(outPort);
+
+  var inPort = el('circle', Object.assign({r:6, class:'port'}, portPosAttrs(n,'in')));
+  g.appendChild(inPort);
+
+  return g;
+}
+
+function portPosAttrs(n, side){
+  var p = portPos(n, side);
+  return { cx:p.x, cy:p.y };
+}
+
+/* ---------------------------------------------------------------------
+ * Interaction: drag to move, drag from port to link
+ * ------------------------------------------------------------------- */
+function onNodePointerDown(ev, n){
+  ev.stopPropagation();
+  selectNode(n.id);
+  var p = svgPoint(ev.clientX, ev.clientY);
+  drag = { id:n.id, dx:p.x-n.x, dy:p.y-n.y, moved:false, before: JSON.stringify(state) };
+  document.addEventListener('pointermove', onDragMove);
+  document.addEventListener('pointerup', onDragUp);
+}
+
+function onDragMove(ev){
+  if (!drag) return;
+  var p = svgPoint(ev.clientX, ev.clientY);
+  var n = getNode(drag.id);
+  if (!n) return;
+  n.x = clamp(p.x - drag.dx, 0, CANVAS_W - NODE_W);
+  n.y = clamp(p.y - drag.dy, 0, CANVAS_H - NODE_H);
+  drag.moved = true;
+  renderGraph();
+}
+
+function onDragUp(){
+  document.removeEventListener('pointermove', onDragMove);
+  document.removeEventListener('pointerup', onDragUp);
+  if (drag && drag.moved) pushSnapshot(drag.before);
+  drag = null;
+}
+
+function onPortPointerDown(ev, n){
+  ev.stopPropagation();
+  var p = svgPoint(ev.clientX, ev.clientY);
+  link = { fromId:n.id, x:p.x, y:p.y };
+  document.addEventListener('pointermove', onLinkMove);
+  document.addEventListener('pointerup', onLinkUp);
+  renderGraph();
+}
+
+function onLinkMove(ev){
+  if (!link) return;
+  var p = svgPoint(ev.clientX, ev.clientY);
+  link.x = p.x; link.y = p.y;
+  renderGraph();
+}
+
+function onLinkUp(ev){
+  document.removeEventListener('pointermove', onLinkMove);
+  document.removeEventListener('pointerup', onLinkUp);
+  if (!link) return;
+  var target = document.elementFromPoint(ev.clientX, ev.clientY);
+  var nodeEl = target && target.closest ? target.closest('.node') : null;
+  var toId = nodeEl && nodeEl.getAttribute('data-id');
+  var fromId = link.fromId;
+  link = null;
+  if (toId && toId !== fromId && !edgeExists(fromId, toId)){
+    addEdge(fromId, toId);
+  } else {
+    renderGraph();
+  }
+}
+
+svgEl.addEventListener('pointerdown', function(ev){
+  if (ev.target === svgEl || ev.target.tagName === 'rect' && ev.target.getAttribute('fill') === 'url(#gridPattern)'){
+    selection = null;
+    render();
+  }
+});
+
+document.addEventListener('keydown', function(ev){
+  var tag = document.activeElement && document.activeElement.tagName;
+  var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (!typing && (ev.key === 'Delete' || ev.key === 'Backspace') && selection){
+    ev.preventDefault();
+    if (selection.type === 'node') removeNode(selection.id);
+    else if (selection.type === 'edge') removeEdge(selection.id);
+  }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !ev.shiftKey){
+    ev.preventDefault(); undo();
+  }
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase()==='z' && ev.shiftKey))){
+    ev.preventDefault(); redo();
+  }
+});
+
+function selectNode(id){ selection = { type:'node', id:id }; render(); }
+function selectEdge(id){ selection = { type:'edge', id:id }; render(); }
+
+/* ---------------------------------------------------------------------
+ * Inspector panel
+ * ------------------------------------------------------------------- */
+function renderInspector(){
+  inspector.textContent = '';
+
+  if (!selection){
+    var h = document.createElement('h3'); h.textContent = 'Workflow';
+    inspector.appendChild(h);
+
+    var titleLabel = document.createElement('label'); titleLabel.textContent = 'Title';
+    var titleInput = document.createElement('input'); titleInput.type = 'text'; titleInput.value = state.meta.title || '';
+    var titleBefore = null;
+    titleInput.addEventListener('focus', function(){ titleBefore = JSON.stringify(state); });
+    titleInput.addEventListener('input', function(){ state.meta.title = titleInput.value; updateTitle(); });
+    titleInput.addEventListener('change', function(){ pushSnapshot(titleBefore != null ? titleBefore : JSON.stringify(state)); });
+    inspector.appendChild(titleLabel); inspector.appendChild(titleInput);
+
+    var hint = document.createElement('p'); hint.className = 'hint';
+    hint.textContent = 'Select a step or connector to edit it. Drag from the right-hand dot on a step to link it to another step.';
+    hint.style.marginTop = '16px';
+    inspector.appendChild(hint);
+    return;
+  }
+
+  if (selection.type === 'node'){
+    var n = getNode(selection.id);
+    if (!n){ selection = null; return renderInspector(); }
+
+    appendH3('Step');
+    appendField('Label', textInput(n.label, function(v){ n.label = v; }));
+    appendField('Type', selectInput(n.type, [['step','Step'],['decision','Decision'],['start','Start'],['end','End']], function(v){ n.type = v; }));
+
+    var row = document.createElement('div'); row.className = 'row';
+    var ownerWrap = document.createElement('div');
+    var ownerLbl = document.createElement('label'); ownerLbl.textContent = 'Owner';
+    var ownerInput = textInput(n.owner, function(v){ n.owner = v; });
+    ownerWrap.appendChild(ownerLbl); ownerWrap.appendChild(ownerInput);
+
+    var durWrap = document.createElement('div');
+    var durLbl = document.createElement('label'); durLbl.textContent = 'Duration (min)';
+    var durInput = document.createElement('input'); durInput.type = 'number'; durInput.min = '0'; durInput.value = n.duration || 0;
+    var durBefore = null;
+    durInput.addEventListener('focus', function(){ durBefore = JSON.stringify(state); });
+    durInput.addEventListener('input', function(){ n.duration = Number(durInput.value) || 0; });
+    durInput.addEventListener('change', function(){ pushSnapshot(durBefore != null ? durBefore : JSON.stringify(state)); renderGraph(); });
+    durWrap.appendChild(durLbl); durWrap.appendChild(durInput);
+
+    row.appendChild(ownerWrap); row.appendChild(durWrap);
+    inspector.appendChild(row);
+
+    appendField('Notes', textArea(n.notes, function(v){ n.notes = v; }));
+
+    var del = document.createElement('button'); del.className = 'danger-btn'; del.textContent = 'Delete step';
+    del.addEventListener('click', function(){ removeNode(n.id); });
+    inspector.appendChild(del);
+  }
+
+  if (selection.type === 'edge'){
+    var e = getEdge(selection.id);
+    if (!e){ selection = null; return renderInspector(); }
+    appendH3('Connector');
+    appendField('Label (e.g. Yes / No)', textInput(e.label || '', function(v){ e.label = v; }, true));
+
+    var del2 = document.createElement('button'); del2.className = 'danger-btn'; del2.textContent = 'Delete connector';
+    del2.addEventListener('click', function(){ removeEdge(e.id); });
+    inspector.appendChild(del2);
+  }
+
+  function appendH3(t){ var h = document.createElement('h3'); h.textContent = t; inspector.appendChild(h); }
+  function appendField(labelText, inputEl){
+    var l = document.createElement('label'); l.textContent = labelText;
+    inspector.appendChild(l); inspector.appendChild(inputEl);
+  }
+  function textInput(val, onInput, rerenderGraphOnCommit){
+    var i = document.createElement('input'); i.type = 'text'; i.value = val || '';
+    var before = null;
+    i.addEventListener('focus', function(){ before = JSON.stringify(state); });
+    i.addEventListener('input', function(){ onInput(i.value); if (rerenderGraphOnCommit) renderGraph(); });
+    i.addEventListener('change', function(){ pushSnapshot(before != null ? before : JSON.stringify(state)); renderGraph(); });
+    return i;
+  }
+  function textArea(val, onInput){
+    var t = document.createElement('textarea'); t.value = val || '';
+    var before = null;
+    t.addEventListener('focus', function(){ before = JSON.stringify(state); });
+    t.addEventListener('input', function(){ onInput(t.value); });
+    t.addEventListener('change', function(){ pushSnapshot(before != null ? before : JSON.stringify(state)); });
+    return t;
+  }
+  function selectInput(val, options, onChange){
+    var s = document.createElement('select');
+    options.forEach(function(o){
+      var opt = document.createElement('option'); opt.value = o[0]; opt.textContent = o[1];
+      if (o[0] === val) opt.selected = true;
+      s.appendChild(opt);
+    });
+    s.addEventListener('change', function(){
+      var before = JSON.stringify(state);
+      onChange(s.value);
+      pushSnapshot(before);
+      renderGraph();
+    });
+    return s;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Analysis: topoOrder(), analyse(), renderAnalysis()
+ * ------------------------------------------------------------------- */
+function topoOrder(nodes, edges){
+  var ids = nodes.map(function(n){ return n.id; });
+  var indexOf = {}; ids.forEach(function(id,i){ indexOf[id] = i; });
+  var indeg = {}; ids.forEach(function(id){ indeg[id] = 0; });
+  var adj = {}; ids.forEach(function(id){ adj[id] = []; });
+
+  edges.forEach(function(e){
+    if (!(e.from in adj) || !(e.to in indeg)) return;
+    adj[e.from].push(e.to);
+    indeg[e.to] += 1;
+  });
+
+  var q = ids.filter(function(id){ return indeg[id] === 0; });
+  var order = [];
+
+  while (q.length){
+    q.sort(function(a,b){ return indexOf[a]-indexOf[b]; });
+    var id = q.shift();
+    order.push(id);
+    adj[id].forEach(function(next){
+      indeg[next] -= 1;
+      if (indeg[next] === 0) q.push(next);
+    });
+  }
+
+  var cycle = order.length !== ids.length;
+  var cycleNodes = cycle ? ids.filter(function(id){ return order.indexOf(id) === -1; }) : [];
+  return { order: order, cycle: cycle, cycleNodes: cycleNodes };
+}
+
+function analyse(){
+  var nodes = state.nodes, edges = state.edges;
+  var byId = {}; nodes.forEach(function(n){ byId[n.id] = n; });
+  var indeg = {}, outdeg = {};
+  nodes.forEach(function(n){ indeg[n.id]=0; outdeg[n.id]=0; });
+  edges.forEach(function(e){
+    if (e.from in outdeg) outdeg[e.from]++;
+    if (e.to in indeg) indeg[e.to]++;
+  });
+
+  var topo = topoOrder(nodes, edges);
+  var startNodes = nodes.filter(function(n){ return indeg[n.id]===0; });
+  var endNodes = nodes.filter(function(n){ return outdeg[n.id]===0; });
+  var orphanNodes = nodes.filter(function(n){ return indeg[n.id]===0 && outdeg[n.id]===0; });
+  var branchNodes = nodes.filter(function(n){ return outdeg[n.id]>1; });
+  var mergeNodes = nodes.filter(function(n){ return indeg[n.id]>1; });
+  var totalDuration = nodes.reduce(function(s,n){ return s + (Number(n.duration)||0); }, 0);
+
+  var criticalPath = null, criticalDuration = 0;
+  if (!topo.cycle && nodes.length){
+    var dist = {}, prev = {};
+    var predsOf = {}; nodes.forEach(function(n){ predsOf[n.id] = []; });
+    edges.forEach(function(e){ if (predsOf[e.to]) predsOf[e.to].push(e.from); });
+
+    topo.order.forEach(function(id){
+      var n = byId[id];
+      var best = 0, bestPrev = null;
+      predsOf[id].forEach(function(p){
+        if ((dist[p]||0) > best){ best = dist[p]; bestPrev = p; }
+      });
+      dist[id] = best + (Number(n.duration)||0);
+      prev[id] = bestPrev;
+    });
+
+    var endId = null, endDist = -1;
+    (endNodes.length ? endNodes : nodes).forEach(function(n){
+      if ((dist[n.id]||0) > endDist){ endDist = dist[n.id]||0; endId = n.id; }
+    });
+    if (endId){
+      var pathIds = [];
+      var cur = endId;
+      while (cur){ pathIds.unshift(cur); cur = prev[cur]; }
+      criticalPath = pathIds.map(function(id){ return byId[id]; });
+      criticalDuration = endDist;
+    }
+  }
+
+  var result = {
+    totalNodes: nodes.length,
+    totalEdges: edges.length,
+    totalDuration: totalDuration,
+    cycle: topo.cycle,
+    cycleNodes: topo.cycleNodes.map(function(id){ return byId[id] ? byId[id].label : id; }),
+    startNodes: startNodes,
+    endNodes: endNodes,
+    orphanNodes: orphanNodes,
+    branchNodes: branchNodes,
+    mergeNodes: mergeNodes,
+    criticalPath: criticalPath,
+    criticalDuration: criticalDuration
+  };
+  renderAnalysis(result);
+  return result;
+}
+
+function renderAnalysis(result){
+  var body = document.getElementById('analysisBody');
+  body.textContent = '';
+
+  var dl = document.createElement('dl');
+  addRow(dl, 'Steps', result.totalNodes);
+  addRow(dl, 'Connectors', result.totalEdges);
+  addRow(dl, 'Total duration', result.totalDuration + ' min');
+  addRow(dl, 'Start step(s)', result.startNodes.map(function(n){return n.label;}).join(', ') || '—');
+  addRow(dl, 'End step(s)', result.endNodes.map(function(n){return n.label;}).join(', ') || '—');
+  body.appendChild(dl);
+
+  if (result.cycle){
+    var warn = document.createElement('div');
+    warn.className = 'tag bad';
+    warn.style.display = 'block';
+    warn.style.marginBottom = '14px';
+    warn.textContent = 'Cycle detected: ' + result.cycleNodes.join(' → ') + ' — this workflow cannot be linearised into a process doc until the loop is broken.';
+    body.appendChild(warn);
+  }
+
+  if (result.orphanNodes.length){
+    body.appendChild(sectionLabel('Orphan steps (no connections)'));
+    body.appendChild(tagList(result.orphanNodes.map(function(n){ return {text:n.label, cls:'warn'}; })));
+  }
+  if (result.branchNodes.length){
+    body.appendChild(sectionLabel('Branch points'));
+    body.appendChild(tagList(result.branchNodes.map(function(n){ return {text:n.label}; })));
+  }
+  if (result.mergeNodes.length){
+    body.appendChild(sectionLabel('Merge points'));
+    body.appendChild(tagList(result.mergeNodes.map(function(n){ return {text:n.label}; })));
+  }
+  if (result.criticalPath){
+    body.appendChild(sectionLabel('Critical path (' + result.criticalDuration + ' min)'));
+    var wrap = document.createElement('div');
+    result.criticalPath.forEach(function(n){
+      var s = document.createElement('span'); s.className = 'path-step'; s.textContent = n.label;
+      wrap.appendChild(s);
+    });
+    body.appendChild(wrap);
+  }
+
+  function addRow(dl, k, v){
+    var dt = document.createElement('dt'); dt.textContent = k;
+    var dd = document.createElement('dd'); dd.textContent = v;
+    dl.appendChild(dt); dl.appendChild(dd);
+  }
+  function sectionLabel(t){
+    var d = document.createElement('div'); d.className = 'hint'; d.style.margin = '10px 0 4px'; d.textContent = t;
+    return d;
+  }
+  function tagList(items){
+    var d = document.createElement('div'); d.className = 'taglist';
+    items.forEach(function(it){
+      var t = document.createElement('span'); t.className = 'tag' + (it.cls ? ' '+it.cls : ''); t.textContent = it.text;
+      d.appendChild(t);
+    });
+    return d;
+  }
+
+  document.getElementById('analysisModal').classList.remove('hidden');
+}
+
+/* ---------------------------------------------------------------------
+ * Process document generator: buildDoc()
+ * ------------------------------------------------------------------- */
+function buildDoc(){
+  var topo = topoOrder(state.nodes, state.edges);
+  var byId = {}; state.nodes.forEach(function(n){ byId[n.id] = n; });
+  var outgoing = {}; state.nodes.forEach(function(n){ outgoing[n.id] = []; });
+  state.edges.forEach(function(e){ if (outgoing[e.from]) outgoing[e.from].push(e); });
+
+  var lines = [];
+  lines.push('# ' + (state.meta.title || 'Untitled workflow'));
+  lines.push('');
+  lines.push('Generated ' + new Date().toISOString().slice(0,10) + ' — ' + state.nodes.length + ' steps');
+  lines.push('');
+
+  if (topo.cycle){
+    lines.push('> This workflow contains a cycle and cannot be linearised into an ordered document:');
+    lines.push('> ' + topo.cycleNodes.map(function(id){ return byId[id] ? byId[id].label : id; }).join(' → '));
+    return lines.join('\n');
+  }
+
+  topo.order.forEach(function(id, i){
+    var n = byId[id];
+    if (!n) return;
+    lines.push('## ' + (i+1) + '. ' + n.label);
+    var meta = [];
+    if (n.owner) meta.push('Owner: ' + n.owner);
+    if (n.duration) meta.push('Duration: ' + n.duration + ' min');
+    if (meta.length) lines.push(meta.join(' · '));
+    if (n.notes){ lines.push(''); lines.push(n.notes); }
+
+    var outs = outgoing[id] || [];
+    if (outs.length > 1){
+      lines.push('');
+      lines.push('Branches to:');
+      outs.forEach(function(e){
+        var target = byId[e.to];
+        lines.push('- ' + (e.label ? e.label + ': ' : '') + (target ? target.label : e.to));
+      });
+    }
+    lines.push('');
+  });
+
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+function showDoc(){
+  var text = buildDoc();
+  document.getElementById('docText').value = text;
+  document.getElementById('docModal').classList.remove('hidden');
+}
+
+/* =====================================================================
+ * File IO. Everything below this line is the only place file input/
+ * output happens: download() writes bytes out via a Blob + <a download>,
+ * #fileIn is the hidden picker used for Open, and the menu's click
+ * listener dispatches New / Open / Save / Export PNG / Process doc.
+ * A future desktop shell can swap these three integration points for
+ * native dialog + filesystem calls without touching anything above.
+ * =================================================================== */
+function download(filename, data, mime){
+  var blob = (data instanceof Blob) ? data : new Blob([data], { type: mime || 'application/octet-stream' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+}
+
+function safeFileStem(){
+  return (state.meta.title || 'workflow').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'workflow';
+}
+
+function doNew(){
+  if (dirty && !confirm('Discard unsaved changes and start a new workflow?')) return;
+  state = { nodes: [{ id:'n1', label:'Start', type:'start', x:80, y:80, owner:'', duration:0, notes:'' }], edges: [] };
+  nextId = 2;
+  history = []; future = []; selection = null; dirty = false;
+  render();
+}
+
+function openWorkflow(parsed, name){
+  if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)){
+    alert('That file is not a valid workflow map (expected {nodes, edges}).');
+    return;
+  }
+  state = {
+    nodes: parsed.nodes,
+    edges: parsed.edges,
+    meta: parsed.meta || { title: (name || 'workflow').replace(/\.workflow\.json$|\.json$/i, '') }
+  };
+  var maxId = 0;
+  state.nodes.forEach(function(n){ var m = /\d+$/.exec(n.id); if (m) maxId = Math.max(maxId, Number(m[0])); });
+  nextId = maxId + 1;
+  history = []; future = []; selection = null; dirty = false;
+  render();
+  toast('Opened ' + (name || 'workflow') + ' — ' + state.nodes.length + ' steps');
+}
+
+function doSave(){
+  var json = JSON.stringify(state, null, 2);
+  download(safeFileStem() + '.workflow.json', json, 'application/json');
+  dirty = false;
+  updateTitle();
+  toast('Saved ' + safeFileStem() + '.workflow.json');
+}
+
+function doExportPng(){
+  var xml = new XMLSerializer().serializeToString(svgEl);
+  var svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+  var url = URL.createObjectURL(svgBlob);
+  var img = new Image();
+  img.onload = function(){
+    var canvas = document.createElement('canvas');
+    canvas.width = CANVAS_W; canvas.height = CANVAS_H;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0b0f16';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(function(blob){
+      download(safeFileStem() + '.png', blob, 'image/png');
+    }, 'image/png');
+  };
+  img.src = url;
+}
+
+fileIn.addEventListener('change', function(e){
+  var file = e.target.files && e.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try {
+      var parsed = JSON.parse(String(reader.result));
+      openWorkflow(parsed, file.name);
+    } catch (err){
+      alert('Could not read workflow file: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  fileIn.value = '';
+});
+
+menu.addEventListener('click', function(e){
+  var btn = e.target.closest ? e.target.closest('button[data-action]') : null;
+  if (!btn) return;
+  var action = btn.dataset.action;
+  if (action === 'new') doNew();
+  else if (action === 'open') fileIn.click();
+  else if (action === 'save') doSave();
+  else if (action === 'exportPng') doExportPng();
+  else if (action === 'doc') showDoc();
+  menu.classList.add('hidden');
+});
+
+/* ===== /IO ===== */
+
+/* ---------------------------------------------------------------------
+ * Toolbar & modal wiring
+ * ------------------------------------------------------------------- */
+document.getElementById('btnAddStep').addEventListener('click', function(){ addNode('step', 400, 400); });
+document.getElementById('btnAddDecision').addEventListener('click', function(){ addNode('decision', 400, 550); });
+document.getElementById('btnUndo').addEventListener('click', undo);
+document.getElementById('btnRedo').addEventListener('click', redo);
+document.getElementById('btnAnalyse').addEventListener('click', analyse);
+document.getElementById('btnDoc').addEventListener('click', showDoc);
+
+menuBtn.addEventListener('click', function(e){
+  e.stopPropagation();
+  menu.classList.toggle('hidden');
+});
+document.addEventListener('click', function(){ menu.classList.add('hidden'); });
+
+document.querySelectorAll('[data-close]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    document.getElementById(btn.dataset.close).classList.add('hidden');
+  });
+});
+
+document.getElementById('btnCopyDoc').addEventListener('click', function(){
+  var text = document.getElementById('docText').value;
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ toast('Copied process doc'); });
+  }
+});
+document.getElementById('btnDownloadDoc').addEventListener('click', function(){
+  download(safeFileStem() + '-process.md', document.getElementById('docText').value, 'text/markdown');
+});
+
+var toastEl = document.getElementById('toast');
+var toastTimer = null;
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 2200);
+}
+
+window.addEventListener('beforeunload', function(e){
+  if (!dirty) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
+/* ---------------------------------------------------------------------
+ * Boot
+ * ------------------------------------------------------------------- */
+state = exampleWorkflow();
+render();
+
+})();
+</script>
+</body>
+</html>
